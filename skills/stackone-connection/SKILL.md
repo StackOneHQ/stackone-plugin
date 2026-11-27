@@ -17,7 +17,8 @@ If this session has no connector-profile or account-linking tools (such as `stac
 Find the thing before you touch it, and stop if it is already right.
 
 - A profile: `stackone_get_connector_profiles {connector_key: ["<provider>"]}`, or `stackone_get_connector_profiles {id}` for one profile. `connector_key` is a list.
-- An account: `stackone_list_linked_accounts {providers}` or `stackone_get_account {id}`.
+- An account: `stackone_get_accounts {connector_key: ["<provider>"], expand: "connector,connector_profile"}`, or
+  `stackone_get_accounts {id, expand: "connector,connector_profile"}` for one account.
 
 If the account is already linked and authenticated, or the profile already enables the action, say
 so and change nothing.
@@ -47,7 +48,7 @@ user finishes in the browser. There is no status-poll tool.
    `{ auth_link_url, expires_at, provider, connector_profile_id, next_steps }`. Give the user the
    `auth_link_url` to open and relay `next_steps`.
 2. When the user says they are done, confirm the account exists with a read:
-   `stackone_list_linked_accounts` or `stackone_get_account` returns the new account. Confirm
+   `stackone_get_accounts {connector_key: ["<provider>"]}` returns the new account. Confirm
    success from that read, never from the fact that you started the link.
 
 ## Reconnect a broken account; do not replace it
@@ -56,10 +57,8 @@ user finishes in the browser. There is no status-poll tool.
 edit-mode tool. You reconnect an expired or deauthorized account by starting a fresh link through
 the same connector profile the account already uses, then confirming by re-reading the account.
 
-- Read the broken account with `stackone_get_account {id}`. Its output names the provider and the
-  profile (`integration_config_labels`), but not the profile id.
-- Look the profile up with `stackone_get_connector_profiles {connector_key: ["<the account's
-  provider>"]}` and match it by name to get its `id`.
+- Read the broken account with `stackone_get_accounts {id, expand: "connector,connector_profile"}`.
+  Its `connector_profile_id` is the profile it links through.
 - Relink through that profile:
 
 ```
