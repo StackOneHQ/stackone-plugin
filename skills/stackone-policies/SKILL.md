@@ -7,8 +7,8 @@ description: Use when the user wants to restrict, block, guard or limit what the
 
 A runtime policy is a rule, written in Cedar, that decides what a project's agents may do on a tool
 call: let it through, refuse it, or mask fields in the response. Each policy also says who it covers.
-A wrong rule either blocks real work or leaves a gap the user believes is closed, so read first,
-confirm every write in plain words, and test the rule before and after saving it.
+A wrong rule blocks real work or leaves a gap the user believes is closed, so read first, confirm
+every write, and test before and after saving.
 
 If this session has no policy tools (`stackone_get_policies`, `stackone_create_policy` and the
 rest), policies are not available here: tell the user to manage them in the StackOne dashboard at
@@ -39,14 +39,21 @@ whenever their request is about those callers or could be read that way.
 2. List the actions that can run: `stackone_get_connector_profiles {connector_key: ["<key>"]}`, then
    `stackone_get_connector_profiles {id}` for each profile, which returns its enabled action ids.
    Where `stackone_search_actions` is available, use it to read an action's description and inputs.
-3. Choose actions by effect, not by a word in the name. "Block deletes" means every action that
-   destroys or ends something: delete, remove, terminate, archive, cancel, deactivate, purge and the
-   like. List each chosen id to the user, and say which near misses you left out and why.
+3. Stop only what the user asked to stop, choosing actions by effect, not by a word in the name.
+   "Block deletes" means every action that destroys or ends something: delete, remove, terminate,
+   archive, cancel, deactivate, purge and the like. "Stop changes" means every write (create,
+   update, delete and the like), so reads keep working; name the reads left allowed. List each
+   chosen id to the user, and say which near misses you left out and why.
 4. Cover every part of the request: each connector, each person, and each action that reaches the
-   same outcome (a record created by two different actions needs both).
+   same outcome (a record created by two different actions needs both). Before writing, go through
+   every enabled action on every profile of the connector, including generic ones such as an
+   update-any-record or update-table-row action that can make the same change as the named ones.
+   Include each or say why it is left out.
 5. Name tools by exact id. Never match with a name glob such as `resource.name like "*delete*"`: it
-   misses actions named differently and catches ones it should not. Tell the user the rule covers
-   the listed ids only, so an action enabled later must be added.
+   misses actions named differently and catches ones it should not. The rule covers the listed ids
+   only. If the user asks whether it will catch actions added later, answer plainly: no, it lists
+   today's ids, new actions must be added to it, and you can do that when they appear. Change
+   nothing else for this: no connector or profile settings, no pinned version, no disabled actions.
 
 Deny wins over allow, and a `permit` on its own restricts nothing, so a restriction is a `forbid`.
 One statement per check. The policy's name goes in `name`, never in an annotation such as `@name`.
@@ -57,8 +64,9 @@ forbid (principal, action == StackOne::Action::"invokeTool", resource)
 when { resource in [StackOne::Tool::"<delete action id>", StackOne::Tool::"<terminate action id>"] };
 ```
 
-To reach every action of one connector use `context.account in StackOne::Connector::"<connector key>"`,
-and for one account `context.account == StackOne::Account::"<account id>"`.
+Only when the user wants every action of one connector stopped, use
+`context.account in StackOne::Connector::"<connector key>"`. For one account use
+`context.account == StackOne::Account::"<account id>"`.
 
 ## Conditions on what the call sends
 
@@ -140,11 +148,10 @@ stackone_evaluate_policy {
 
 Add `args` to the call for argument rules, `client` for client rules, and `draft_audience` when the
 rule is not for everyone. For a saved policy pass `policy_id` (with `draft_definition` for an edit).
-The policy under test is judged as if enforced: `deniedByThis` means this rule refused it. Show the
-user each verdict, fix the rule if one is wrong, and test again after saving.
+The policy is judged as if enforced: `deniedByThis` means this rule refused it. Show each verdict,
+fix the rule if one is wrong, and test again after saving.
 
 ## Finish
 
-Report the state that now holds: the policy's name, its enforcement level, who it covers, the exact
-actions or fields it stops, and the test verdicts that show it. Say what is left for the user, such
-as moving it to `enforced` once the monitored results look right, and who it cannot reach.
+Report the policy's name, enforcement level, who it covers, the exact actions or fields it stops,
+and the test verdicts. Say what is left, such as moving it to `enforced`, and who it cannot reach.
