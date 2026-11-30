@@ -65,6 +65,7 @@ stackone-plugin/
 ├── .mcp.json                       # server config read by Claude Code, Grok Build, Codex
 ├── skills/stackone-actions/SKILL.md # Connected-app workflow
 ├── skills/stackone-connection/SKILL.md # Account linking and setup
+├── skills/stackone-policies/SKILL.md # Runtime policy rules
 ├── assets/logo.png, logo.svg
 └── scripts/check-manifests.py
 ```
