@@ -90,8 +90,7 @@ when { resource == StackOne::Tool::"<create action id>"
 
 `principals` on create, and on `stackone_replace_policy_assignments`, is `[{type: "everyone"}]` or
 users and groups by id: `{type: "user", id}`, `{type: "group", id}`. No management tool lists users or
-groups, so ask the user for the StackOne user id or group id (an admin can copy it from the
-dashboard). Never put a name or an email where an id goes. "Only Jessica may use UKG" is a rule for
+groups, so ask the user for the StackOne user id or group id. Never put a name or an email where an id goes. "Only Jessica may use UKG" is a rule for
 everyone with Jessica left out:
 
 ```cedar
