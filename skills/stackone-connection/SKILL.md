@@ -53,23 +53,24 @@ user finishes in the browser. There is no status-poll tool.
 
 ## Reconnect a broken account; do not replace it
 
-How you reconnect an expired or deauthorized account depends on the tools this session has. Either
-way the result is the same account working again, never a second account for the same connection.
+How you reconnect an expired or deauthorized account depends on the tools this session has. A
+repair tool brings the same account back; a fresh link adds a new account beside the broken one.
 
 - Read the broken account with `stackone_get_accounts {id, expand: "connector,connector_profile"}`.
   Its `connector_profile_id` is the profile it links through.
 - If the session has a tool that reconnects or repairs an existing account by its id (for example
   `stackone_relink_account`), use it on the broken account's `id`.
 - Only when no such tool exists, start a fresh link through the profile the account already uses.
-  `stackone_link_account` has no `account_id` input, so the profile is what ties it to the account:
+  `stackone_link_account` has no `account_id` input, so it creates a new account through that
+  profile and leaves the broken one as it is:
 
 ```
 stackone_link_account { connector_profile_id: "<the broken account's profile id>" }
 ```
 
 Do not delete the old account first, and do not start a bare `provider` link when more than one
-profile exists for the connector. Confirm the repair by re-reading the account and checking its
-status.
+profile exists for the connector. Confirm the repair by re-reading the account (after a fresh link,
+the new one) and checking its status.
 
 ## Diagnose a new or suspect link from evidence
 
