@@ -57,7 +57,8 @@ How you reconnect an expired or deauthorized account depends on the tools this s
 repair tool brings the same account back; a fresh link adds a new account beside the broken one.
 
 - Read the broken account with `stackone_get_accounts {id, expand: "connector,connector_profile"}`.
-  Its `connector_profile_id` is the profile it links through.
+  Its `connector_profile_id` is the profile it links through. When that is null, choose the profile
+  as in "Pick the profile deliberately" above.
 - If the session has a tool that reconnects or repairs an existing account by its id (for example
   `stackone_relink_account`), use it on the broken account's `id`.
 - Only when no such tool exists, start a fresh link through the profile the account already uses.
