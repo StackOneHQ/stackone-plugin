@@ -44,12 +44,14 @@ stackone_link_account { connector_profile_id: "<the profile's id>", label: "Prod
 `stackone_link_account` returns the auth link synchronously, but the account exists only after the
 user finishes in the browser. There is no status-poll tool.
 
-1. `stackone_link_account { connector_profile_id | provider }` returns
+1. Before starting the link, read `stackone_get_accounts {connector_key: ["<provider>"]}` and note
+   the account ids it returns.
+2. `stackone_link_account { connector_profile_id | provider }` returns
    `{ auth_link_url, expires_at, provider, connector_profile_id, next_steps }`. Give the user the
    `auth_link_url` to open and relay `next_steps`.
-2. When the user says they are done, confirm the account exists with a read:
-   `stackone_get_accounts {connector_key: ["<provider>"]}` returns the new account. Confirm
-   success from that read, never from the fact that you started the link.
+3. When the user says they are done, run the same read again. The new account is the id that was
+   not in the first read. Confirm success from that new id, never from the fact that you started
+   the link or from an account that was already there.
 
 ## Reconnect a broken account; do not replace it
 
