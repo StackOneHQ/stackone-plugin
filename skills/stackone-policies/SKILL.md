@@ -109,7 +109,7 @@ stackone_evaluate_policy {
 - Path rules only when no label fits: they match names, so `"*salary*"` misses `base_pay` and `compensation.amount`. A glob before a pattern.
 - Glob: `resource.path like "*salary*"` (whole path, case-sensitive, `*` only).
 - Pattern: `resource in StackOne::Pattern::"^data\\.data\\[\\]\\.salary$"`, with `in`. It searches, so anchor with `^` and `$`. RE2, backslashes doubled.
-- Response paths (`data.data[].email`) only from a logged run (`stackone_get_action_log_fields {id}`, paths without values), or use a label; never guess one.
+- Response paths (`data.data[].email`) only from a logged run (`stackone_get_action_logs {id, field_paths: true}`, paths without values), or use a label; never guess one.
 - Written paths start at the input's name (`compensation.amount`), from `stackone_get_connector_profiles {id, action_ids}`; only `in: body` inputs are written paths, the others reach a rule as `context.args`.
 - One tool only: `context.tool == StackOne::Tool::"<id>"`.
 - Personal data: `readPii` on `StackOne::PiiClass::"email"` or `resource in StackOne::PiiGroup::"Contact"` (Contact, Name, Location, GovernmentId, Financial, Network, Health, Demographic), scoped with `context.account`, never `resource in Category`.
