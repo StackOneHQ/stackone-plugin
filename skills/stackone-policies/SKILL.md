@@ -1,6 +1,6 @@
 ---
 name: stackone-policies
-description: Load whenever a request touches what an AI client, agent or person may do through StackOne: block, stop, cut off, restrict or limit access or actions; only let a client or person do one job; watch or monitor a client; mask, hide or redact fields, pay or personal data; review, audit or explain policies; enforce, disable or delete one. Writes, tests and enforces Cedar runtime policies. Not for linking accounts.
+description: Load whenever a request touches what an AI client, agent or person may do through StackOne, such as requests to block, stop, cut off, restrict or limit access or actions; only let a client or person do one job; watch or monitor a client; mask, hide or redact fields, pay or personal data; review, audit or explain policies; enforce, disable or delete one. Writes, tests and enforces Cedar runtime policies. Not for linking accounts.
 ---
 
 # Runtime policies
