@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.2.0](https://github.com/StackOneHQ/stackone-plugin/compare/stackone-plugin-v1.1.0...stackone-plugin-v1.2.0) (2026-12-09)
+
+
+### Features
+
+* add stackone-connection agent skill (ENG-3937) ([#13](https://github.com/StackOneHQ/stackone-plugin/issues/13)) ([29d0de0](https://github.com/StackOneHQ/stackone-plugin/commit/29d0de0db5b2c584233111d718498308585d1eee))
+* add stackone-policies agent skill (ENG-3937) ([#16](https://github.com/StackOneHQ/stackone-plugin/issues/16)) ([54258ee](https://github.com/StackOneHQ/stackone-plugin/commit/54258eee3b3ac8d05d2ba4fa81aee84723ab19ed))
+* **ENG-4509:** rewrite the stackone-policies skill ([#17](https://github.com/StackOneHQ/stackone-plugin/issues/17)) ([d1e491e](https://github.com/StackOneHQ/stackone-plugin/commit/d1e491e4952e704182850c2c0408b684b522e989))
+* support the Google Antigravity plugin host ([#10](https://github.com/StackOneHQ/stackone-plugin/issues/10)) ([367c382](https://github.com/StackOneHQ/stackone-plugin/commit/367c382ee2385c544c558683efa1e1fca253554e))
+
+
+### Bug Fixes
+
+* call stackone_get_connector_profiles in the connection skill (ENG-4211) ([#14](https://github.com/StackOneHQ/stackone-plugin/issues/14)) ([dc34439](https://github.com/StackOneHQ/stackone-plugin/commit/dc344395538de610db44eee5011648f9fd2853d6))
+* read accounts with stackone_get_accounts and reconnect with a repair tool in the connection skill (ENG-3937) ([#15](https://github.com/StackOneHQ/stackone-plugin/issues/15)) ([afac6ad](https://github.com/StackOneHQ/stackone-plugin/commit/afac6ad193aa1c8013587b50da0bcf39fcb8347b))
+
 ## [1.1.0](https://github.com/StackOneHQ/stackone-plugin/compare/stackone-plugin-v1.0.0...stackone-plugin-v1.1.0) (2026-10-09)
 
 
