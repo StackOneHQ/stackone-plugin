@@ -69,12 +69,12 @@ forbid (principal, action == StackOne::Action::"writeField", resource)
 when { resource in StackOne::Label::"compensation" };
 ```
 
-**5. One message, then save.** In one message: what the rule stops and for whom, plainly; the refuse list by id (for a job limit, the keep list: every id under 40, otherwise grouped with counts, naming each judgement call); the scope sentence. In the same turn, a new policy: `stackone_create_policy {name, definition, principals}` (`expires_at` only for a user's end date); an amendment from step 1: first test the edited text with `policy_id` plus `draft_definition` (step 6), then `stackone_update_policy {id, definition, expected_version}`, plus `stackone_replace_policy_assignments {id, principals}` if who it covers changes (it replaces the whole list: send the current principals from `stackone_get_policies` with your change). Never create a second policy for an amendment.
+**5. One message, then save.** In one message: what the rule stops and for whom, plainly; the refuse list by id (for a job limit, the keep list: every id under 40, otherwise grouped with counts, naming each judgement call); the scope sentence. In the same turn, a new policy: optionally preview it first with step 6's `draft_definition` mode, then `stackone_create_policy {name, definition, principals}` (`expires_at` only for a user's end date); an amendment from step 1: first test the edited text with `policy_id` plus `draft_definition` (step 6), then `stackone_update_policy {id, definition, expected_version}`, plus `stackone_replace_policy_assignments {id, principals}` if who it covers changes (it replaces the whole list: send the current principals from `stackone_get_policies` with your change). Never create a second policy for an amendment.
 
 **6. Test the policy.** `stackone_evaluate_policy` judges the rule as if enforced. Modes:
 - A saved policy: `policy_id`.
 - An edit before it goes live: `policy_id` plus `draft_definition`. Do this before `stackone_update_policy`, including for a fix in step 7.
-- A new rule you want to preview before step 5 saves it: `draft_definition`, with `draft_audience` (`[{type, id}]`) for who it covers, else it applies to everyone. Optional: otherwise save in step 5 and test the saved policy.
+- A new rule, run before step 5's create call (it needs no saved policy): `draft_definition`, with `draft_audience` (`[{type, id}]`) for who it covers, else it applies to everyone. Optional: otherwise save in step 5 and test the saved policy.
 
 One call:
 - Real ids from step 2; persona `user_id` from the `User:` line or a covered user, never made up.
