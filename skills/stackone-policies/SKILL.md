@@ -1,6 +1,6 @@
 ---
 name: stackone-policies
-description: Load whenever a request touches what an AI client, agent or person may do through StackOne, such as requests to block, stop, cut off, restrict or limit access or actions; only let a client or person do one job; watch or monitor a client; mask, hide or redact fields, pay or personal data; review, audit or explain policies; enforce, disable or delete one. Writes, tests and enforces Cedar runtime policies. Not for linking accounts.
+description: Load whenever a request touches what an AI client, agent or person may do through StackOne, such as requests to block, stop, cut off, restrict or limit access or actions; only let a client or person do one job; require human approval before a call runs; watch or monitor a client; mask, hide or redact fields, pay or personal data; review, audit or explain policies; enforce, disable or delete one. Writes, tests and enforces Cedar runtime policies. Not for linking accounts.
 ---
 
 # Runtime policies
@@ -9,7 +9,7 @@ description: Load whenever a request touches what an AI client, agent or person 
 
 **End level** is what the user wants to happen now. Calls refused from today: `enforced`. Watch first: `monitored`, and the summary says when and how to switch, for example by asking the agent to enforce it, which calls `stackone_set_policy_enforcement_level`. Unclear: ask; it is an unmade choice.
 
-Steps 1 to 8 write a policy. Also: review, audit or explain (Review); turn off or pause (`stackone_set_policy_enforcement_level` to `disabled`); delete (`stackone_delete_policy`, only on an explicit ask).
+Steps 1 to 8 write a policy. Also: review, audit or explain (Review); turn off or pause (`stackone_set_policy_enforcement_level` to `disabled`); delete (`stackone_delete_policy`, only on an explicit ask; when you lack that tool or it is refused, tell the user to delete the policy from the Policies page, and offer `disabled` meanwhile).
 
 Policy tools need a project admin; if refused, say so.
 
@@ -41,7 +41,9 @@ Also collect account ids (`stackone_get_accounts {connector_key: ["<key>"], expa
 | Intent | Shape |
 |---|---|
 | limit to a job on one connector | forbid the connector, `unless` the keep list (also refuses actions added later) |
-| block or watch a kind of change | forbid the refuse list (actions added later are not covered: say so) |
+| block or watch every `read`, `write`, `delete`, `search` or `execute` | forbid `resource in StackOne::Effect::"<effect>"`, scoped by connector if asked (covers actions added later; an action with no effects is not covered, so name each one you judged risky) |
+| block or watch one outcome (pay changes, offers) | forbid the refuse list (actions added later are not covered: say so) |
+| ask a human to approve a call before it runs | forbid on `invokeWithoutApproval` (see Approval) |
 | a whole connector | forbid `context.account in StackOne::Connector::"<key>"` |
 | a whole kind of software | `resource in StackOne::Category::"<id>"` |
 | a kind of field on any connector | label rule on `writeField` or `readField` |
@@ -57,6 +59,10 @@ unless { resource in [StackOne::Tool::"<keep 1>", StackOne::Tool::"<keep 2>"] };
 // block a kind of change: refuse list
 forbid (principal, action == StackOne::Action::"invokeTool", resource)
 when { resource in [StackOne::Tool::"<refuse 1>", StackOne::Tool::"<refuse 2>"] };
+
+// every delete on one connector
+forbid (principal, action == StackOne::Action::"invokeTool", resource)
+when { context.account in StackOne::Connector::"<key>" && resource in StackOne::Effect::"delete" };
 
 // pay written by any tool
 forbid (principal, action == StackOne::Action::"writeField", resource)
@@ -122,10 +128,21 @@ stackone_evaluate_policy {
 - Response paths (`data.data[].email`) only from a logged run (`stackone_get_action_logs {id, field_paths: true}`, paths without values), or use a label; never guess a response path or derive it from input names, the tool's name or the provider's docs. With neither, ask for a logged call of that tool.
 - Written paths start at the input's name (`compensation.amount`), from `stackone_get_connector_profiles {id, action_ids}`; only `in: body` inputs are written paths, the others reach a rule as `context.args`.
 - One tool only: `context.tool == StackOne::Tool::"<id>"`.
-- Personal data: `readPii` on `StackOne::PiiClass::"email"` or `resource in StackOne::PiiGroup::"Contact"` (Contact, Name, Location, GovernmentId, Financial, Network, Health, Demographic), scoped with `context.account`, never `resource in Category`. To leave one class out of a group rule, add `&& resource != StackOne::PiiClass::"<class>"`.
+- Personal data: `readPii` on `StackOne::PiiClass::"email"` or `resource in StackOne::PiiGroup::"Contact"` (Contact, Name, Location, GovernmentId, Financial, Network, Health, Demographic), scoped with `context.account`, never `resource in Category`. To leave one class out of a group rule, add `&& resource != StackOne::PiiClass::"<class>"`. Offer `readPii` only when the user asks for redaction. When the save refuses it or warns that PII redaction is off, tell the user and leave it out: it would redact nothing.
 
-**Categories.** `resource in StackOne::Category::"hris"` on `invokeTool`, `readField`, `writeField`. An action can be in several categories, so `unless { resource in StackOne::Category::"x" }` also exempts every action in x and another category; check before excluding one.
+**Categories.** `resource in StackOne::Category::"hris"` on `invokeTool`, `readField`, `writeField`. Ids are each connector's `categories` from `stackone_get_connectors`, which also filters by `category`; use none that you have not seen there. An action can be in several categories, so `unless { resource in StackOne::Category::"x" }` also exempts every action in x and another category; check before excluding one.
 
-**Cannot be written; say so and offer the nearest rule.** Recurring hours or weekdays (a dated window, `context.now < 1798761600` or `expires_at`, is never swapped in silently). Approval before a call runs. Prompt injection scanning (Defender setting).
+**Effects.** `read`, `write`, `delete`, `search`, `execute`: `resource in StackOne::Effect::"delete"` on `invokeTool` or `invokeWithoutApproval`; on `readField`, `writeField` or `readPii`, `context.tool in StackOne::Effect::"write"`. An action carries the effects its connector declares (`stackone_get_connector_profiles {id, effects}`), and an action with none matches no effect rule. A save that refuses `StackOne::Effect` means this project's policy engine predates it: use the refuse list.
+
+**Approval.** A `forbid` on `StackOne::Action::"invokeWithoutApproval"` pauses a matching call until a person approves it; it refuses nothing. It takes the same conditions as `invokeTool` (tool list, effect, `context.args`).
+- One such statement per policy; a second need goes in a second policy.
+- It pauses only at `enforced`. At `monitored` it records what it would have paused and the call runs.
+- Who approves: omit `required_approvers` and the person making the call approves their own request. To name approvers, send `required_approvers: {users: [...], groups: [...], mode: "any" | "all"}` on `stackone_create_policy` or `stackone_update_policy` (ids from `stackone_search_policy_principals`; `any` is the default, `all` needs every listed user and one member of each listed group). If the save says required approvers are not enabled, tell the user and leave them out. `null` clears them.
+- Test with `stackone_evaluate_policy`: a call that would pause counts as `expectation: "deny"`.
+- If the project has no Approvals feature the rule saves and pauses nothing: tell the user when the Approvals tab is missing from their Policies page.
+
+**Dated window.** `context.now` is unix seconds, compared with a literal: `when { context.now < 1798761600 && ... }`. `expires_at` ends who the policy covers, not the rule.
+
+**Cannot be written; say so and offer the nearest rule.** Recurring hours or weekdays (a dated window is never swapped in silently). Prompt injection scanning (Defender setting).
 
 **Every save.** One check per statement. No annotations except `@unlabelled("allow")` on request. Fix each problem a refused save lists and retry.
