@@ -94,7 +94,7 @@ stackone_evaluate_policy {
 }
 ```
 
-**7. Fix or enforce.** A test missed: evaluate the corrected text with `policy_id` plus `draft_definition`, then `stackone_update_policy {id, definition, expected_version}` (whole definition, `current_version`), then retest the saved policy. All tests met and the end level is `enforced`: `stackone_set_policy_enforcement_level {id, enforcement_level: "enforced"}` now, without asking again. Ending `monitored`: leave it.
+**7. Fix or enforce.** A preview of a new rule missed: correct the text and preview again before creating. A saved test missed: evaluate the corrected text with `policy_id` plus `draft_definition`, then `stackone_update_policy {id, definition, expected_version}` (whole definition, `current_version`), then retest the saved policy. All tests met and the end level is `enforced`: `stackone_set_policy_enforcement_level {id, enforcement_level: "enforced"}` now, without asking again. Ending `monitored`: leave it.
 
 **8. Summary.** Name, level, who it covers, lists or counts, test verdicts, the scope sentence.
 
