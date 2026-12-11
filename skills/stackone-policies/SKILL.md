@@ -13,7 +13,7 @@ Steps 1 to 8 write a policy. Also: review, audit or explain (Review); turn off o
 
 Policy tools need a project admin; if refused, say so.
 
-**Suggested rules for a connector.** Read its actions with `stackone_get_connector_profiles`, then write one new policy of `forbid` statements, one per concern (compensation or offer amounts, personal data, destructive deletes, `execute` actions that skip a human step or cannot be undone), and follow steps 1 to 8, ending at the level the user wants. Put a `// Risk: <what it protects against>` comment above each statement. Where a tool writes personal data about people, add a `writeField` rule on `StackOne::Label::"personal"` with `context.tool == StackOne::Tool::"<id>"`. A path rule uses only paths from that tool's inputs (`stackone_get_connector_profiles {id, action_ids}`); with none known, write no path rule for the tool.
+**Suggested rules for a connector.** Read its actions with `stackone_get_connector_profiles`, then write one new policy of `forbid` statements, one per concern (compensation or offer amounts, personal data, destructive deletes, `execute` actions that skip a human step or cannot be undone), and follow steps 1 to 8, ending at the level the user wants. Put a `// Risk: <what it protects against>` comment above each statement. Where a tool writes personal data about people, add a `writeField` rule on `StackOne::Label::"personal"` with `context.tool == StackOne::Tool::"<id>"`. A `writeField` path rule uses only paths from that tool's inputs (`stackone_get_connector_profiles {id, action_ids}`); a `readField` path comes only from a logged call or a label (see Fields). With no known path, write no path rule for the tool.
 
 **Turning an action back on.** Before calling `stackone_update_connector_profile` to enable an action, stop and tell the user this reopens it for every agent and integration using that profile. Call only after they confirm.
 
@@ -63,12 +63,12 @@ forbid (principal, action == StackOne::Action::"writeField", resource)
 when { resource in StackOne::Label::"compensation" };
 ```
 
-**5. One message, then save.** In one message: what the rule stops and for whom, plainly; the refuse list by id (for a job limit, the keep list: every id under 40, otherwise grouped with counts, naming each judgement call); the scope sentence. In the same turn, `stackone_create_policy {name, definition, principals}`; `expires_at` only for a user's end date.
+**5. One message, then save.** In one message: what the rule stops and for whom, plainly; the refuse list by id (for a job limit, the keep list: every id under 40, otherwise grouped with counts, naming each judgement call); the scope sentence. In the same turn, a new policy: `stackone_create_policy {name, definition, principals}` (`expires_at` only for a user's end date); an amendment from step 1: `stackone_update_policy {id, definition, expected_version}`, plus `stackone_replace_policy_assignments {id, principals}` if who it covers changes. Never create a second policy for an amendment.
 
 **6. Test the policy.** `stackone_evaluate_policy` judges the rule as if enforced. Modes:
 - A saved policy: `policy_id`.
 - An edit before it goes live: `policy_id` plus `draft_definition`. Do this before `stackone_update_policy`, including for a fix in step 7.
-- A new rule before saving: `draft_definition`, with `draft_audience` (`[{type, id}]`) for who it covers, else it applies to everyone. Use it only to preview: a new policy is normally saved in step 5 and tested saved.
+- A new rule you want to preview before step 5 saves it: `draft_definition`, with `draft_audience` (`[{type, id}]`) for who it covers, else it applies to everyone. Optional: otherwise save in step 5 and test the saved policy.
 
 One call:
 - Real ids from step 2; persona `user_id` from the `User:` line or a covered user, never made up.
@@ -88,7 +88,7 @@ stackone_evaluate_policy {
 }
 ```
 
-**7. Fix or enforce.** A test missed: evaluate the corrected text with `draft_definition`, then `stackone_update_policy {id, definition, expected_version}` (whole definition, `current_version`), then retest the saved policy. All tests met and the end level is `enforced`: `stackone_set_policy_enforcement_level {id, enforcement_level: "enforced"}` now, without asking again. Ending `monitored`: leave it.
+**7. Fix or enforce.** A test missed: evaluate the corrected text with `policy_id` plus `draft_definition`, then `stackone_update_policy {id, definition, expected_version}` (whole definition, `current_version`), then retest the saved policy. All tests met and the end level is `enforced`: `stackone_set_policy_enforcement_level {id, enforcement_level: "enforced"}` now, without asking again. Ending `monitored`: leave it.
 
 **8. Summary.** Name, level, who it covers, lists or counts, test verdicts, the scope sentence.
 
@@ -108,7 +108,7 @@ stackone_evaluate_policy {
 - Two guards each: `context.args.hasTag("p") && context.args.getTag("p") has str && context.args.getTag("p").str == "1"`.
 - Tags: `str`, `num` (whole numbers), `dec` (every number), `bool`, and on a list path `set`, `min`, `max`.
 - A string carries only `str`. Read the input's accepted forms (type, allowed values, ids) from `stackone_get_connector_profiles {id, action_ids}`, which adds each named action's inputs, and cover each, one statement each. When it does not settle the type, write one statement per type (`str == "1"` and `num == 1`) and test both.
-- Amounts: `.dec.greaterThan(decimal("1000.0"))`, never `num` (`num` is absent for non-whole values such as 1000.5, so the rule would not fire). `decimal` needs the point, even on a whole number.
+- Amounts, guarded like every argument check: `context.args.hasTag("p") && context.args.getTag("p") has dec && context.args.getTag("p").dec.greaterThan(decimal("1000.0"))`, never `num` (`num` is absent for non-whole values such as 1000.5, so the rule would not fire). `decimal` needs the point, even on a whole number.
 - Argument paths are written as in Fields below: `compensation.amount`, `line_items[].sku`, `["first name"]`. A nested value has no tag under its bare key (`amount`). `has string` and `has text` are never true: test `str`.
 - On a list path, `set` is every string element (`.set.contains("laptop")`) and `max` the highest number (`.max.greaterThan(decimal("500.0"))`), so one matching element anywhere triggers the rule.
 - For a value limit on `writeField`, compare `context.args.getTag(resource.path)`, guarded with `hasTag` and `has dec`: for example a `compensation` label rule refusing over `decimal("150000.0")`.
