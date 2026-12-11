@@ -41,7 +41,7 @@ Also collect account ids (`stackone_get_accounts {connector_key: ["<key>"], expa
 | Intent | Shape |
 |---|---|
 | limit to a job on one connector | forbid the connector, `unless` the keep list (also refuses actions added later) |
-| block or watch every `read`, `write`, `delete`, `search` or `execute` | forbid `resource in StackOne::Effect::"<effect>"`, scoped by connector if asked (covers actions added later; an action with no effects is not covered, so name each one you judged risky) |
+| block or watch every `read`, `write`, `delete`, `search` or `execute` | forbid `resource in StackOne::Effect::"<effect>"`, scoped by connector if asked (covers actions added later, and every action with no declared effects, which an effect rule treats as having all of them) |
 | block or watch one outcome (pay changes, offers) | forbid the refuse list (actions added later are not covered: say so) |
 | ask a human to approve a call before it runs | forbid on `invokeWithoutApproval` (see Approval) |
 | a whole connector | forbid `context.account in StackOne::Connector::"<key>"` |
@@ -69,7 +69,7 @@ forbid (principal, action == StackOne::Action::"writeField", resource)
 when { resource in StackOne::Label::"compensation" };
 ```
 
-**5. One message, then save.** In one message: what the rule stops and for whom, plainly; the refuse list by id (for a job limit, the keep list: every id under 40, otherwise grouped with counts, naming each judgement call); the scope sentence. In the same turn, a new policy: `stackone_create_policy {name, definition, principals}` (`expires_at` only for a user's end date); an amendment from step 1: `stackone_update_policy {id, definition, expected_version}`, plus `stackone_replace_policy_assignments {id, principals}` if who it covers changes. Never create a second policy for an amendment.
+**5. One message, then save.** In one message: what the rule stops and for whom, plainly; the refuse list by id (for a job limit, the keep list: every id under 40, otherwise grouped with counts, naming each judgement call); the scope sentence. In the same turn, a new policy: `stackone_create_policy {name, definition, principals}` (`expires_at` only for a user's end date); an amendment from step 1: first test the edited text with `policy_id` plus `draft_definition` (step 6), then `stackone_update_policy {id, definition, expected_version}`, plus `stackone_replace_policy_assignments {id, principals}` if who it covers changes (it replaces the whole list: send the current principals from `stackone_get_policies` with your change). Never create a second policy for an amendment.
 
 **6. Test the policy.** `stackone_evaluate_policy` judges the rule as if enforced. Modes:
 - A saved policy: `policy_id`.
@@ -132,14 +132,14 @@ stackone_evaluate_policy {
 
 **Categories.** `resource in StackOne::Category::"hris"` on `invokeTool`, `readField`, `writeField`. Ids are each connector's `categories` from `stackone_get_connectors`, which also filters by `category`; use none that you have not seen there. An action can be in several categories, so `unless { resource in StackOne::Category::"x" }` also exempts every action in x and another category; check before excluding one.
 
-**Effects.** `read`, `write`, `delete`, `search`, `execute`: `resource in StackOne::Effect::"delete"` on `invokeTool` or `invokeWithoutApproval`; on `readField`, `writeField` or `readPii`, `context.tool in StackOne::Effect::"write"`. An action carries the effects its connector declares (`stackone_get_connector_profiles {id, effects}`), and an action with none matches no effect rule. A save that refuses `StackOne::Effect` means this project's policy engine predates it: use the refuse list.
+**Effects.** `read`, `write`, `delete`, `search`, `execute`: `resource in StackOne::Effect::"delete"` on `invokeTool` or `invokeWithoutApproval`; on `readField`, `writeField` or `readPii`, `context.tool in StackOne::Effect::"write"`. An action carries the effects its connector declares (`stackone_get_connector_profiles {id, effects}`); one with none declared is matched by every effect rule, so a `delete` rule also refuses it (checked against @stackone/policy 0.29.0). Say so when the user asked for deletes only. If a save refuses `StackOne::Effect`, use the refuse list.
 
 **Approval.** A `forbid` on `StackOne::Action::"invokeWithoutApproval"` pauses a matching call until a person approves it; it refuses nothing. It takes the same conditions as `invokeTool` (tool list, effect, `context.args`).
 - One such statement per policy; a second need goes in a second policy.
 - It pauses only at `enforced`. At `monitored` it records what it would have paused and the call runs.
-- Who approves: omit `required_approvers` and the person making the call approves their own request. To name approvers, send `required_approvers: {users: [...], groups: [...], mode: "any" | "all"}` on `stackone_create_policy` or `stackone_update_policy` (ids from `stackone_search_policy_principals`; `any` is the default, `all` needs every listed user and one member of each listed group). If the save says required approvers are not enabled, tell the user and leave them out. `null` clears them.
-- Test with `stackone_evaluate_policy`: a call that would pause counts as `expectation: "deny"`.
-- If the project has no Approvals feature the rule saves and pauses nothing: tell the user when the Approvals tab is missing from their Policies page.
+- Who approves: omit `required_approvers` and the person making the call approves their own request: say so, since that is no second pair of eyes. To name approvers, send `required_approvers: {users: [...], groups: [...], mode: "any" | "all"}` on `stackone_create_policy` or `stackone_update_policy` (ids from `stackone_search_policy_principals`; `any` is the default, `all` needs every listed user and one member of each listed group). If the save says required approvers are not enabled, tell the user and leave them out. `null` clears them.
+- Test with `stackone_evaluate_policy`: a call that would pause counts as `expectation: "deny"`; also test one call the rule must not pause, expecting `allow`.
+- When `stackone_review_tool_approval` is not among your tools, approvals are off for the project: the rule saves and pauses nothing. Tell the user.
 
 **Dated window.** `context.now` is unix seconds, compared with a literal: `when { context.now < 1798761600 && ... }`. `expires_at` ends who the policy covers, not the rule.
 
