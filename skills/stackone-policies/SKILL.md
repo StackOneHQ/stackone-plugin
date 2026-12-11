@@ -13,13 +13,13 @@ Steps 1 to 8 write a policy. Also: review, audit or explain (Review); turn off o
 
 Policy tools need a project admin; if refused, say so.
 
-**Suggested rules for a connector.** Read its actions with `stackone_get_connector_profiles`, then write one new policy of `forbid` statements, one per concern (compensation or offer amounts, personal data, destructive deletes, `execute` actions that skip a human step or cannot be undone), and follow steps 5 to 8, ending `monitored` unless the user said otherwise. Put a `// Risk: <what it protects against>` comment above each statement. Where a tool writes personal data about people, add a `writeField` rule on `StackOne::Label::"personal"` with `context.tool == StackOne::Tool::"<id>"`. A path rule uses only paths from that tool's inputs (`stackone_get_connector_profiles {id, action_ids}`); with none known, write no statement for the tool.
+**Suggested rules for a connector.** Read its actions with `stackone_get_connector_profiles`, then write one new policy of `forbid` statements, one per concern (compensation or offer amounts, personal data, destructive deletes, `execute` actions that skip a human step or cannot be undone), and follow steps 1 to 8, ending at the level the user wants. Put a `// Risk: <what it protects against>` comment above each statement. Where a tool writes personal data about people, add a `writeField` rule on `StackOne::Label::"personal"` with `context.tool == StackOne::Tool::"<id>"`. A path rule uses only paths from that tool's inputs (`stackone_get_connector_profiles {id, action_ids}`); with none known, write no path rule for the tool.
 
 **Turning an action back on.** Before calling `stackone_update_connector_profile` to enable an action, stop and tell the user this reopens it for every agent and integration using that profile. Call only after they confirm.
 
 ## Steps
 
-**1. Read.** `stackone_get_policies`. If one already does it, say so and stop. If one covers the same rule with a different scope, amend it: it is already deciding real calls, so keep its name and every statement, exemption, comment and format you were not asked to change. If the rule differs, create a new policy.
+**1. Read.** `stackone_get_policies`. If one already does it, say so and stop. If one covers the same rule with a different scope, amend it: it is already deciding real calls, so keep its name and every statement, exemption, comment and format you were not asked to change. Step 5 then calls `stackone_update_policy {id, definition, expected_version}` instead of create, and a change of who it covers goes through `stackone_replace_policy_assignments {id, principals}`. If the rule differs, create a new policy.
 
 **2. Find the actions.** The only tool that lists a connector's actions is `stackone_get_connector_profiles`.
 - `{connector_key: ["<key>"]}` gives the profiles; use the active, default one.
@@ -68,7 +68,7 @@ when { resource in StackOne::Label::"compensation" };
 **6. Test the policy.** `stackone_evaluate_policy` judges the rule as if enforced. Modes:
 - A saved policy: `policy_id`.
 - An edit before it goes live: `policy_id` plus `draft_definition`. Do this before `stackone_update_policy`, including for a fix in step 7.
-- A new rule before saving: `draft_definition`, with `draft_audience` (`[{type, id}]`) for who it covers, else it applies to everyone. A new policy is saved `monitored` in step 5 and tested saved.
+- A new rule before saving: `draft_definition`, with `draft_audience` (`[{type, id}]`) for who it covers, else it applies to everyone. Use it only to preview: a new policy is normally saved in step 5 and tested saved.
 
 One call:
 - Real ids from step 2; persona `user_id` from the `User:` line or a covered user, never made up.
