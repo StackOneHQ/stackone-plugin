@@ -1,6 +1,6 @@
 ---
 name: stackone-policies
-description: Load whenever a request touches what an AI client, agent or person may do through StackOne, such as requests to block, stop, cut off, restrict or limit access or actions; only let a client or person do one job; watch or monitor a client; mask, hide or redact fields, pay or personal data; review, audit or explain policies; enforce, disable or delete one. Writes, tests and enforces Cedar runtime policies. Not for linking accounts.
+description: Load whenever a request touches what an AI client, agent or person may do through StackOne, such as requests to block, stop, cut off, restrict or limit access or actions; only let a client or person do one job; require human approval before a call runs; watch or monitor a client; mask, hide or redact fields, pay or personal data; review, audit or explain policies; enforce, disable or delete one. Writes, tests and enforces Cedar runtime policies. Not for linking accounts.
 ---
 
 # Runtime policies
@@ -9,15 +9,17 @@ description: Load whenever a request touches what an AI client, agent or person 
 
 **End level** is what the user wants to happen now. Calls refused from today: `enforced`. Watch first: `monitored`, and the summary says when and how to switch, for example by asking the agent to enforce it, which calls `stackone_set_policy_enforcement_level`. Unclear: ask; it is an unmade choice.
 
-Steps 1 to 8 write a policy. Also: review, audit or explain (Review); turn off or pause (`stackone_set_policy_enforcement_level` to `disabled`); delete (`stackone_delete_policy`, only on an explicit ask).
+Steps 1 to 8 write a policy. Also: review, audit or explain (Review); turn off or pause (`stackone_set_policy_enforcement_level` to `disabled`); delete (`stackone_delete_policy`, only on an explicit ask; when you lack that tool or it is refused, tell the user to delete the policy from the Policies page, and offer `disabled` meanwhile).
 
 Policy tools need a project admin; if refused, say so.
+
+**Suggested rules for a connector.** Read its actions with `stackone_get_connector_profiles`, then write one new policy of `forbid` statements, one per concern (compensation or offer amounts, personal data, destructive deletes, `execute` actions that skip a human step or cannot be undone), and follow steps 1 to 8, ending at the level the user wants. Put a `// Risk: <what it protects against>` comment above each statement. Where a tool writes personal data about people, add a `writeField` rule on `StackOne::Label::"personal"` with `context.tool == StackOne::Tool::"<id>"`. A `writeField` path rule uses only paths from that tool's inputs (`stackone_get_connector_profiles {id, action_ids}`); a `readField` path comes only from a logged call or a label (see Fields). With no known path, write no path rule for the tool.
 
 **Turning an action back on.** Before calling `stackone_update_connector_profile` to enable an action, stop and tell the user this reopens it for every agent and integration using that profile. Call only after they confirm.
 
 ## Steps
 
-**1. Read.** `stackone_get_policies`. If one already does it, say so and stop; if one nearly does, edit it.
+**1. Read.** `stackone_get_policies`. If one already does it, say so and stop. If one covers the same rule with a different scope, amend it: it is already deciding real calls, so keep its name and every statement, exemption, comment and format you were not asked to change. Step 5 then calls `stackone_update_policy {id, definition, expected_version}` instead of create, and a change of who it covers goes through `stackone_replace_policy_assignments {id, principals}`. If the rule differs, create a new policy.
 
 **2. Find the actions.** The only tool that lists a connector's actions is `stackone_get_connector_profiles`.
 - `{connector_key: ["<key>"]}` gives the profiles; use the active, default one.
@@ -39,7 +41,9 @@ Also collect account ids (`stackone_get_accounts {connector_key: ["<key>"], expa
 | Intent | Shape |
 |---|---|
 | limit to a job on one connector | forbid the connector, `unless` the keep list (also refuses actions added later) |
-| block or watch a kind of change | forbid the refuse list (actions added later are not covered: say so) |
+| block or watch every `read`, `write`, `delete`, `search` or `execute` | forbid `resource in StackOne::Effect::"<effect>"`, scoped by connector if asked (covers actions added later, and every action with no declared effects, which an effect rule treats as having all of them) |
+| block or watch one outcome (pay changes, offers) | forbid the refuse list (actions added later are not covered: say so) |
+| ask a human to approve a call before it runs | forbid on `invokeWithoutApproval` (see Approval) |
 | a whole connector | forbid `context.account in StackOne::Connector::"<key>"` |
 | a whole kind of software | `resource in StackOne::Category::"<id>"` |
 | a kind of field on any connector | label rule on `writeField` or `readField` |
@@ -56,14 +60,23 @@ unless { resource in [StackOne::Tool::"<keep 1>", StackOne::Tool::"<keep 2>"] };
 forbid (principal, action == StackOne::Action::"invokeTool", resource)
 when { resource in [StackOne::Tool::"<refuse 1>", StackOne::Tool::"<refuse 2>"] };
 
+// every delete on one connector
+forbid (principal, action == StackOne::Action::"invokeTool", resource)
+when { context.account in StackOne::Connector::"<key>" && resource in StackOne::Effect::"delete" };
+
 // pay written by any tool
 forbid (principal, action == StackOne::Action::"writeField", resource)
 when { resource in StackOne::Label::"compensation" };
 ```
 
-**5. One message, then save.** In one message: what the rule stops and for whom, plainly; the refuse list by id (for a job limit, the keep list: every id under 40, otherwise grouped with counts, naming each judgement call); the scope sentence. In the same turn, `stackone_create_policy {name, definition, principals}`; `expires_at` only for a user's end date.
+**5. One message, then save.** In one message: what the rule stops and for whom, plainly; the refuse list by id (for a job limit, the keep list: every id under 40, otherwise grouped with counts, naming each judgement call); the scope sentence. In the same turn, a new policy: optionally preview it first with step 6's `draft_definition` mode, then `stackone_create_policy {name, definition, principals}` (`expires_at` only for a user's end date); an amendment from step 1: first test the edited text with `policy_id` plus `draft_definition` (step 6), then `stackone_update_policy {id, definition, expected_version}`, plus `stackone_replace_policy_assignments {id, principals}` if who it covers changes (it replaces the whole list: send the current principals from `stackone_get_policies` with your change). Never create a second policy for an amendment.
 
-**6. Test the saved policy.** One `stackone_evaluate_policy` call with `policy_id` (it judges the rule as if enforced):
+**6. Test the policy.** `stackone_evaluate_policy` judges the rule as if enforced. Modes:
+- A saved policy: `policy_id`.
+- An edit before it goes live: `policy_id` plus `draft_definition`. Do this before `stackone_update_policy`, including for a fix in step 7.
+- A new rule, run before step 5's create call (it needs no saved policy): `draft_definition`, with `draft_audience` (`[{type, id}]`) for who it covers, else it applies to everyone. Optional: otherwise save in step 5 and test the saved policy.
+
+One call:
 - Real ids from step 2; persona `user_id` from the `User:` line or a covered user, never made up.
 - One refused action per route, `expectation: "deny"`. At least two kept actions, `expectation: "allow"`, one of them a read you kept as a judgement call.
 - Client rule: `client` on the persona, plus another client expecting `allow`. Rule for everyone: a persona with no `client`, expecting `deny`.
@@ -81,7 +94,7 @@ stackone_evaluate_policy {
 }
 ```
 
-**7. Fix or enforce.** A test missed: `stackone_update_policy {id, definition, expected_version}` (whole definition, `current_version`), then retest. All tests met and the end level is `enforced`: `stackone_set_policy_enforcement_level {id, enforcement_level: "enforced"}` now, without asking again. Ending `monitored`: leave it.
+**7. Fix or enforce.** A preview of a new rule missed: correct the text and preview again before creating. A saved test missed: evaluate the corrected text with `policy_id` plus `draft_definition`, then `stackone_update_policy {id, definition, expected_version}` (whole definition, `current_version`), then retest the saved policy. All tests met and the end level is `enforced`: `stackone_set_policy_enforcement_level {id, enforcement_level: "enforced"}` now, without asking again. Ending `monitored`: leave it.
 
 **8. Summary.** Name, level, who it covers, lists or counts, test verdicts, the scope sentence.
 
@@ -95,27 +108,41 @@ stackone_evaluate_policy {
 
 **Clients.** Ids as of December 2026: `claude`, `claude-code`, `chatgpt`, `codex`, `cursor`, `vscode`, `windsurf`, `gemini`, `raycast`, `zed`, `other`; a client not listed is `other`. The list is auth's known-client registry (`KNOWN_CLIENT_IDS` in unified-cloud-api); no tool returns it, so it can go stale. Playground, personal-key and older calls carry no client, so a rule for everyone never tests the client. To single out one client: `context has client && context.client == StackOne::Client::"chatgpt"`, only on a `forbid`. Verified web clients, known by where they redirect, are currently Claude, ChatGPT and Gemini; this can change. Say a rule on any other client can be got round.
 
-**Who it covers.** `principals`: `[{type: "everyone"}]` or `{type: "user"|"group", id}`. Ids from `stackone_search_policy_principals {type, query: "<name>"}` or the `User:` line, never a name; if several match, list each with its subtitle (email or member count) and ask which. "Only Jessica may" = everyone, with `unless { principal == StackOne::User::"<id>" }`.
+**Who it covers.** Do not write a rule aimed at a project API key or a customer's connect session: it saves but never fires. Say no policy can restrict those. `principals`: `[{type: "everyone"}]` or `{type: "user"|"group", id}`. Ids from `stackone_search_policy_principals {type, query: "<name>"}` or the `User:` line, never a name; if several match, list each with its subtitle (email or member count) and ask which. "Only Jessica may" = everyone, with `unless { principal == StackOne::User::"<id>" }`. To exempt a group from a `forbid`, add `unless { principal in StackOne::Group::"<id>" }`.
 
-**Values (`context.args`, on `invokeTool` and `writeField` only).**
+**Values (`context.args`, on `invokeTool`, `invokeWithoutApproval` and `writeField` only).**
 - Two guards each: `context.args.hasTag("p") && context.args.getTag("p") has str && context.args.getTag("p").str == "1"`.
 - Tags: `str`, `num` (whole numbers), `dec` (every number), `bool`, and on a list path `set`, `min`, `max`.
 - A string carries only `str`. Read the input's accepted forms (type, allowed values, ids) from `stackone_get_connector_profiles {id, action_ids}`, which adds each named action's inputs, and cover each, one statement each. When it does not settle the type, write one statement per type (`str == "1"` and `num == 1`) and test both.
-- Amounts: `.dec.greaterThan(decimal("1000.0"))`, never `num`.
+- Amounts, guarded like every argument check: `context.args.hasTag("p") && context.args.getTag("p") has dec && context.args.getTag("p").dec.greaterThan(decimal("1000.0"))`, never `num` (`num` is absent for non-whole values such as 1000.5, so the rule would not fire). `decimal` needs the point, even on a whole number.
+- Argument paths are written as in Fields below: `compensation.amount`, `line_items[].sku`, `["first name"]`. A nested value has no tag under its bare key (`amount`). `has string` and `has text` are never true: test `str`.
+- On a list path, `set` is every string element (`.set.contains("laptop")`) and `max` the highest number (`.max.greaterThan(decimal("500.0"))`), so one matching element anywhere triggers the rule.
+- For a value limit on `writeField`, compare `context.args.getTag(resource.path)`, guarded with `hasTag` and `has dec`: for example a `compensation` label rule refusing over `decimal("150000.0")`.
 - `&&` only. Either of two values = two `forbid` statements.
 
 **Fields.** `readField` masks part of a response; `writeField` refuses a write.
-- Label first: it covers the field on every connector, whatever its name. Only names from `stackone_get_policy_labels` (built in: `personal`, `compensation`), with `in`; refused or empty means labels are off.
+- Label first: it covers the field on every connector, whatever its name. Only names from `stackone_get_policy_labels` (built in: `personal`, `compensation`), with `in`; refused or empty means labels are off. Project labels are admin-written: tell the user a project label's coverage has not been checked.
 - Path rules only when no label fits: they match names, so `"*salary*"` misses `base_pay` and `compensation.amount`. A glob before a pattern.
 - Glob: `resource.path like "*salary*"` (whole path, case-sensitive, `*` only).
 - Pattern: `resource in StackOne::Pattern::"^data\\.data\\[\\]\\.salary$"`, with `in`. It searches, so anchor with `^` and `$`. RE2, backslashes doubled.
-- Response paths (`data.data[].email`) only from a logged run (`stackone_get_action_logs {id, field_paths: true}`, paths without values), or use a label; never guess one.
+- Response paths (`data.data[].email`) only from a logged run (`stackone_get_action_logs {id, field_paths: true}`, paths without values), or use a label; never guess a response path or derive it from input names, the tool's name or the provider's docs. With neither, ask for a logged call of that tool.
 - Written paths start at the input's name (`compensation.amount`), from `stackone_get_connector_profiles {id, action_ids}`; only `in: body` inputs are written paths, the others reach a rule as `context.args`.
 - One tool only: `context.tool == StackOne::Tool::"<id>"`.
-- Personal data: `readPii` on `StackOne::PiiClass::"email"` or `resource in StackOne::PiiGroup::"Contact"` (Contact, Name, Location, GovernmentId, Financial, Network, Health, Demographic), scoped with `context.account`, never `resource in Category`.
+- Personal data: `readPii` on `StackOne::PiiClass::"email"` or `resource in StackOne::PiiGroup::"Contact"` (Contact, Name, Location, GovernmentId, Financial, Network, Health, Demographic), scoped with `context.account`, never `resource in Category`. To leave one class out of a group rule, add `&& resource != StackOne::PiiClass::"<class>"`. Offer `readPii` only when the user asks for redaction. When the save refuses it or warns that PII redaction is off, tell the user and leave it out: it would redact nothing.
 
-**Categories.** `resource in StackOne::Category::"hris"` on `invokeTool`, `readField`, `writeField`.
+**Categories.** `resource in StackOne::Category::"hris"` on `invokeTool`, `invokeWithoutApproval`, `readField`, `writeField`. Ids are each connector's `categories` from `stackone_get_connectors`, which also filters by `category`; use none that you have not seen there. An action can be in several categories, so `unless { resource in StackOne::Category::"x" }` also exempts every action in x and another category; check before excluding one.
 
-**Cannot be written; say so and offer the nearest rule.** Recurring hours or weekdays (a dated window, `context.now < 1798761600` or `expires_at`, is never swapped in silently). Approval before a call runs. Prompt injection scanning (Defender setting).
+**Effects.** `read`, `write`, `delete`, `search`, `execute`: `resource in StackOne::Effect::"delete"` on `invokeTool` or `invokeWithoutApproval`; on `readField`, `writeField` or `readPii`, `context.tool in StackOne::Effect::"write"`. An action carries the effects its connector declares (`stackone_get_connector_profiles {id, effects}`); one with none declared is matched by every effect rule, so a `delete` rule also refuses it (checked against @stackone/policy 0.29.0). Say so when the user asked for deletes only. If a save refuses `StackOne::Effect`, use the refuse list.
+
+**Approval.** A `forbid` on `StackOne::Action::"invokeWithoutApproval"` pauses a matching call until a person approves it; it refuses nothing. It takes the same conditions as `invokeTool` (tool list, effect, `context.args`).
+- One such statement per policy; a second need goes in a second policy.
+- It pauses only at `enforced`. At `monitored` it records what it would have paused and the call runs.
+- Who approves: omit `required_approvers` and the person making the call approves their own request: say so, since that is no second pair of eyes. To name approvers, send `required_approvers: {users: [...], groups: [...], mode: "any" | "all"}` on `stackone_create_policy` or `stackone_update_policy` (ids from `stackone_search_policy_principals`; `any` is the default, `all` needs every listed user and one member of each listed group). If the save says required approvers are not enabled, tell the user and leave them out. `null` clears them.
+- Test with `stackone_evaluate_policy`: a call that would pause counts as `expectation: "deny"`; also test one call the rule must not pause, expecting `allow`.
+- When `stackone_review_tool_approval` is not among your tools, approvals are off for the project: the rule saves and pauses nothing. Tell the user.
+
+**Dated window.** `context.now` is unix seconds, compared with a literal: `when { context.now < 1798761600 && ... }`. `expires_at` ends who the policy covers, not the rule.
+
+**Cannot be written; say so and offer the nearest rule.** Recurring hours or weekdays (a dated window is never swapped in silently). Prompt injection scanning (Defender setting).
 
 **Every save.** One check per statement. No annotations except `@unlabelled("allow")` on request. Fix each problem a refused save lists and retry.
