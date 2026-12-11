@@ -110,7 +110,7 @@ stackone_evaluate_policy {
 
 **Who it covers.** Do not write a rule aimed at a project API key or a customer's connect session: it saves but never fires. Say no policy can restrict those. `principals`: `[{type: "everyone"}]` or `{type: "user"|"group", id}`. Ids from `stackone_search_policy_principals {type, query: "<name>"}` or the `User:` line, never a name; if several match, list each with its subtitle (email or member count) and ask which. "Only Jessica may" = everyone, with `unless { principal == StackOne::User::"<id>" }`. To exempt a group from a `forbid`, add `unless { principal in StackOne::Group::"<id>" }`.
 
-**Values (`context.args`, on `invokeTool` and `writeField` only).**
+**Values (`context.args`, on `invokeTool`, `invokeWithoutApproval` and `writeField` only).**
 - Two guards each: `context.args.hasTag("p") && context.args.getTag("p") has str && context.args.getTag("p").str == "1"`.
 - Tags: `str`, `num` (whole numbers), `dec` (every number), `bool`, and on a list path `set`, `min`, `max`.
 - A string carries only `str`. Read the input's accepted forms (type, allowed values, ids) from `stackone_get_connector_profiles {id, action_ids}`, which adds each named action's inputs, and cover each, one statement each. When it does not settle the type, write one statement per type (`str == "1"` and `num == 1`) and test both.
@@ -130,7 +130,7 @@ stackone_evaluate_policy {
 - One tool only: `context.tool == StackOne::Tool::"<id>"`.
 - Personal data: `readPii` on `StackOne::PiiClass::"email"` or `resource in StackOne::PiiGroup::"Contact"` (Contact, Name, Location, GovernmentId, Financial, Network, Health, Demographic), scoped with `context.account`, never `resource in Category`. To leave one class out of a group rule, add `&& resource != StackOne::PiiClass::"<class>"`. Offer `readPii` only when the user asks for redaction. When the save refuses it or warns that PII redaction is off, tell the user and leave it out: it would redact nothing.
 
-**Categories.** `resource in StackOne::Category::"hris"` on `invokeTool`, `readField`, `writeField`. Ids are each connector's `categories` from `stackone_get_connectors`, which also filters by `category`; use none that you have not seen there. An action can be in several categories, so `unless { resource in StackOne::Category::"x" }` also exempts every action in x and another category; check before excluding one.
+**Categories.** `resource in StackOne::Category::"hris"` on `invokeTool`, `invokeWithoutApproval`, `readField`, `writeField`. Ids are each connector's `categories` from `stackone_get_connectors`, which also filters by `category`; use none that you have not seen there. An action can be in several categories, so `unless { resource in StackOne::Category::"x" }` also exempts every action in x and another category; check before excluding one.
 
 **Effects.** `read`, `write`, `delete`, `search`, `execute`: `resource in StackOne::Effect::"delete"` on `invokeTool` or `invokeWithoutApproval`; on `readField`, `writeField` or `readPii`, `context.tool in StackOne::Effect::"write"`. An action carries the effects its connector declares (`stackone_get_connector_profiles {id, effects}`); one with none declared is matched by every effect rule, so a `delete` rule also refuses it (checked against @stackone/policy 0.29.0). Say so when the user asked for deletes only. If a save refuses `StackOne::Effect`, use the refuse list.
 
