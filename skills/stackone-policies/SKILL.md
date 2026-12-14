@@ -87,7 +87,7 @@ One call:
 - One refused action per route, `expectation: "deny"`. At least two kept actions, `expectation: "allow"`, one of them a read you kept as a judgement call.
 - Client rule: `client` on the persona, plus another client expecting `allow`. Rule for everyone: a persona with no `client`, expecting `deny`.
 - Value rule: a breaking value in every form you wrote (`"1"`, `1`, the name), and one passing value.
-- Field rule: `field_action` (`readField`, the default, or `writeField`) with `response_body` or `request_body`, or a real call via `log: {kind: "action", id}` or `latest_log: true` plus `project_id` (`Project:` line). Expect `mask` for a read, `deny` for a write.
+- Field rule: `field_action` (`readField`, the default, or `writeField`) with `response_body` or `request_body`, or a real call via `log: {kind: "action", id}` (`kind: "unified"` for a unified API request log) or `latest_log: true` plus `project_id` (`Project:` line). Expect `mask` for a read, `deny` for a write.
 
 ```
 stackone_evaluate_policy {
@@ -132,7 +132,7 @@ stackone_evaluate_policy {
 - Path rules only when no label fits: they match names, so `"*salary*"` misses `base_pay` and `compensation.amount`. A glob before a pattern.
 - Glob: `resource.path like "*salary*"` (whole path, case-sensitive, `*` only).
 - Pattern: `resource in StackOne::Pattern::"^data\\.data\\[\\]\\.salary$"`, with `in`. It searches, so anchor with `^` and `$`. RE2, backslashes doubled.
-- Response paths (`data.data[].email`) only from a logged run (`stackone_get_action_logs {id, field_paths: true}`, paths without values), or use a label; never guess a response path or derive it from input names, the tool's name or the provider's docs. With neither, ask for a logged call of that tool.
+- Response paths (`data.data[].email`) only from a logged run (`stackone_get_action_logs {id, field_paths: true}`, paths without values; for a unified API request log, add `log_type: "unified"` when the tool offers it), or use a label; never guess a response path or derive it from input names, the tool's name or the provider's docs. With neither, ask for a logged call of that tool.
 - Written paths start at the input's name (`compensation.amount`), from `stackone_get_connector_profiles {id, action_ids}`; only `in: body` inputs are written paths, the others reach a rule as `context.args`.
 - One tool only: `context.tool == StackOne::Tool::"<id>"`.
 - Personal data: `readPii` on `StackOne::PiiClass::"email"` or `resource in StackOne::PiiGroup::"Contact"` (Contact, Name, Location, GovernmentId, Financial, Network, Health, Demographic), scoped with `context.account`, never `resource in Category`. To leave one class out of a group rule, add `&& resource != StackOne::PiiClass::"<class>"`. Offer `readPii` only when the user asks for redaction. When the save refuses it or warns that PII redaction is off, tell the user and leave it out: it would redact nothing.
