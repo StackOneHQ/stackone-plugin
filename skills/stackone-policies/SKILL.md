@@ -122,6 +122,7 @@ stackone_evaluate_policy {
 
 **Fields.** `readField` masks part of a response; `writeField` refuses a write.
 - Label first: it covers the field on every connector, whatever its name. Only names from `stackone_get_policy_labels` (built in: `personal`, `compensation`), with `in`; refused or empty means labels are off. Project labels are admin-written: tell the user a project label's coverage has not been checked.
+- A project label can carry `context`, which `stackone_get_policy_labels` returns when set: `record` lets the classifier see the record the field sits in, `input` the call's inputs, so a field named `notes` can still get the label. A rule still names only the label, with `in`, never the record or an input; no tool here changes a label's context.
 - Path rules only when no label fits: they match names, so `"*salary*"` misses `base_pay` and `compensation.amount`. A glob before a pattern.
 - Glob: `resource.path like "*salary*"` (whole path, case-sensitive, `*` only).
 - Pattern: `resource in StackOne::Pattern::"^data\\.data\\[\\]\\.salary$"`, with `in`. It searches, so anchor with `^` and `$`. RE2, backslashes doubled.
