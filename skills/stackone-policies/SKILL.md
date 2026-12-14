@@ -13,13 +13,11 @@ Steps 1 to 8 write a policy. Also: review, audit or explain (Review); turn off o
 
 Policy tools need a project admin; if refused, say so.
 
-**A `<policy_form>` block in the message means the admin has the policy builder open.** The rule goes into their builder for them to review, so nothing is saved from here. Steps 1 to 4 apply as usual. Step 5 proposes instead of saving:
-- Call `stackone_propose_policy` with `definition`, and `current_definition` copied unchanged from the block's `definition`. Add `name`, `enforcement_level` and `principals` when you have them; leave out what the admin did not ask to change.
-- Test with `stackone_evaluate_policy` and `draft_definition` (step 6), and fix a miss as in step 7 by proposing again.
-- Do not call `stackone_create_policy` or `stackone_update_policy` for a policy on that page. Tell the admin to review each statement in the builder and save there.
-- Before proposing again, compare your last proposal with the block's Cedar: a statement present there was taken, and one missing was rejected or removed. Build on what was taken.
-
-Without the block, save as the steps say.
+**A `<policy_form>` block in the message means the admin has the policy builder open.** The rule goes into the builder for them to review, so nothing is saved from here, and their review and save there is the yes. Without the block, save as the steps say. Steps 1 to 4 apply as usual. Then:
+- **Propose.** Call `stackone_propose_policy` with the full intended `definition` and `current_definition` copied unchanged from the newest block's `definition`. Add `name`, `enforcement_level` and `principals` when you have them, and leave out what the admin did not ask to change.
+- **Test.** Use `stackone_evaluate_policy` with `draft_definition` as in step 6, adding `policy_id` when the block has one and `draft_audience` when it does not. Fix a miss by proposing again.
+- **Save nothing.** Do not call a tool that saves or changes a stored policy (create, update, replace assignments, set enforcement level, delete). The proposal's `enforcement_level` replaces step 7's enforce call and the end level, and step 8's summary says what was proposed instead of what was saved. Tell the admin to review each statement in the builder and save there.
+- **Propose again.** Compare your last proposal with the block's Cedar. A statement still there, edited or not, was taken. One that is gone was rejected or removed. Keep the taken statements in the new `definition`.
 
 **Suggested rules for a connector.** Read its actions with `stackone_get_connector_profiles`, then write one new policy of `forbid` statements, one per concern (compensation or offer amounts, personal data, destructive deletes, `execute` actions that skip a human step or cannot be undone), and follow steps 1 to 8, ending at the level the user wants. Put a `// Risk: <what it protects against>` comment above each statement. Where a tool writes personal data about people, add a `writeField` rule on `StackOne::Label::"personal"` with `context.tool == StackOne::Tool::"<id>"`. A `writeField` path rule uses only paths from that tool's inputs (`stackone_get_connector_profiles {id, action_ids}`); a `readField` path comes only from a logged call or a label (see Fields). With no known path, write no path rule for the tool.
 
