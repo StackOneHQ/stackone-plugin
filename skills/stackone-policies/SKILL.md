@@ -87,7 +87,7 @@ One call:
 - One refused action per route, `expectation: "deny"`. At least two kept actions, `expectation: "allow"`, one of them a read you kept as a judgement call.
 - Client rule: `client` on the persona, plus another client expecting `allow`. Rule for everyone: a persona with no `client`, expecting `deny`.
 - Value rule: a breaking value in every form you wrote (`"1"`, `1`, the name), and one passing value.
-- Field rule: `field_action` (`readField`, the default, or `writeField`) with `response_body` or `request_body`, or a real call via `log: {kind: "action", id}` or `latest_log: true` plus `project_id` (`Project:` line). Expect `mask` for a read, `deny` for a write.
+- Field rule: `field_action` (`readField`, the default, or `writeField`) with `response_body` or `request_body`, or a real call via `log: {kind: "action", id}` (`kind: "unified"` for a unified API request log) or `latest_log: true` plus `project_id` (`Project:` line). Expect `mask` for a read, `deny` for a write.
 
 ```
 stackone_evaluate_policy {
