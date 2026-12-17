@@ -51,6 +51,8 @@ In Antigravity, you can also type `/stackone-actions` and describe a task. The [
 
 Each host reads its own manifest file, so the same facts appear a few times. `scripts/check-manifests.py` (run in CI) keeps them identical.
 
+The skills are written in [StackOneHQ/agent-plugins](https://github.com/StackOneHQ/agent-plugins/tree/main/plugins/integrations/stackone/skills). A scheduled workflow copies each agent-plugins release into `skills/` here through a pull request, so make skill changes in agent-plugins.
+
 ```
 stackone-plugin/
 ├── .antigravity-plugin/plugin.json # Google Antigravity

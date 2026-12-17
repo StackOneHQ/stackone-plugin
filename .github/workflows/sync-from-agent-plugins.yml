@@ -1,0 +1,141 @@
+name: Sync from agent-plugins
+
+# skills/ is a copy of plugins/integrations/stackone/skills in StackOneHQ/agent-plugins at its
+# newest release. Make skill changes there.
+# - Every run copies the newest release, so a re-run never rolls the copy back.
+# - Runs wait in line, and at most one sync pull request is open once a run ends. A rebuild opens
+#   a new pull request from a new branch, then closes the old one and deletes the other sync
+#   branches. No branch is updated in place, because GITHUB_TOKEN may not update a branch once
+#   main's workflow files differ from that branch's.
+# - Only skills/ is replaced, so a hand edit there is undone by the next sync pull request. Every
+#   other file belongs to this repository.
+# - The pull request title is a fix, so release-please releases the synced skills.
+# - A pull request opened with GITHUB_TOKEN starts no pull_request workflows, so the sync starts
+#   validate.yml on the sync branch itself to give the pull request its required checks.
+# - GitHub turns off a public repository's schedule after 60 days without activity, so every run
+#   enables this workflow again, which restarts that count.
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+concurrency:
+  group: sync-from-agent-plugins
+  cancel-in-progress: false
+
+env:
+  SOURCE_REPO: StackOneHQ/agent-plugins
+  SOURCE_DIR: plugins/integrations/stackone/skills
+  SYNC_PREFIX: sync/agent-plugins/
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Keep the schedule on
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/sync-from-agent-plugins.yml/enable"
+
+      - name: Find the newest agent-plugins release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$(gh release view --repo "$SOURCE_REPO" --json tagName --jq .tagName)"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=${tag##*-v}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ env.SOURCE_REPO }}
+          ref: ${{ steps.release.outputs.tag }}
+          path: source
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          path: copy
+
+      - name: Copy the skills over main and open or replace the sync pull request
+        working-directory: copy
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [ ! -d "../source/$SOURCE_DIR" ]; then
+            echo "::notice::$SOURCE_REPO $TAG has no $SOURCE_DIR yet."
+            exit 0
+          fi
+
+          rsync -a --delete "../source/$SOURCE_DIR/" skills/
+
+          # Open sync pull requests, oldest first. Only this repository's own branches count, because
+          # a fork can use the same branch name.
+          open_prs="$(gh pr list --state open --limit 100 \
+            --json number,headRefName,headRefOid,headRepositoryOwner \
+            --jq '[.[] | select(.headRepositoryOwner.login == "StackOneHQ" and (.headRefName | startswith(env.SYNC_PREFIX)))]
+             | sort_by(.number) | .[] | "\(.number) \(.headRefName) \(.headRefOid)"')"
+          read -r open_pr open_branch open_sha <<<"$(tail -n 1 <<<"$open_prs")"
+
+          # Closes every open sync pull request except $1 and deletes every sync branch except $2.
+          tidy() {
+            local keep_pr="$1" keep_branch="$2" reason="$3" number name sha
+            while read -r number name sha; do
+              if [ -n "$number" ] && [ "$number" != "$keep_pr" ]; then
+                gh pr close "$number" --comment "$reason"
+              fi
+            done <<<"$open_prs"
+            git ls-remote --heads origin "${SYNC_PREFIX}*" | sed 's|.*refs/heads/||' | while read -r name; do
+              if [ "$name" != "$keep_branch" ]; then
+                git push -q origin --delete "$name"
+              fi
+            done
+          }
+
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "main already matches $TAG."
+            tidy "" "" "main already matches agent-plugins $TAG."
+            exit 0
+          fi
+
+          git add -A
+          tree="$(git write-tree)"
+          main_sha="$(git rev-parse HEAD)"
+          # The newest open pull request is current when it holds this tree as one commit on today's main.
+          if [ -n "$open_pr" ] && git fetch --quiet --depth=2 origin "$open_sha" \
+            && [ "$(git rev-parse "$open_sha^{tree}")" = "$tree" ] \
+            && [ "$(git rev-parse "$open_sha^")" = "$main_sha" ]; then
+            echo "The open sync pull request already holds $TAG."
+            if [ "$(gh run list --workflow validate.yml --commit "$open_sha" --json databaseId --jq length)" = 0 ]; then
+              gh workflow run validate.yml --ref "$open_branch"
+            fi
+            tidy "$open_pr" "$open_branch" "Replaced by #$open_pr."
+            exit 0
+          fi
+
+          title="fix: sync skills from agent-plugins v$VERSION"
+          body="$(printf '%s\n\n%s\n' \
+            "Copies \`$SOURCE_DIR\` from [$SOURCE_REPO at $TAG](https://github.com/$SOURCE_REPO/tree/$TAG/$SOURCE_DIR). Make skill changes there, not here." \
+            "Opened by the sync-from-agent-plugins workflow. A newer release replaces this pull request.")"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          branch="${SYNC_PREFIX}v${VERSION}-${GITHUB_RUN_ID}"
+          git checkout -q -b "$branch"
+          git commit -q -m "$title"
+          git push origin "HEAD:refs/heads/$branch"
+          if ! new_pr="$(gh pr create --base main --head "$branch" --title "$title" --body "$body")"; then
+            git push -q origin --delete "$branch"
+            exit 1
+          fi
+          gh workflow run validate.yml --ref "$branch"
+          tidy "${new_pr##*/}" "$branch" "Replaced by $new_pr."

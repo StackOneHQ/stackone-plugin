@@ -84,10 +84,12 @@ jobs:
           claude plugin install stackone@stackone
           claude plugin details stackone@stackone | tee details.txt
           grep -q "MCP servers (1)" details.txt
-          grep -q "Skills (3)" details.txt
-          grep -q "stackone-actions" details.txt
-          grep -q "stackone-connection" details.txt
-          grep -q "stackone-policies" details.txt
+          # Every folder under skills/ must install as a skill.
+          skills=(skills/*/)
+          grep -q "Skills (${#skills[@]})" details.txt
+          for skill in "${skills[@]}"; do
+            grep -q "$(basename "$skill")" details.txt
+          done
 
   codex:
     name: Codex / ChatGPT (install from source)
