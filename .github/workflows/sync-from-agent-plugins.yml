@@ -81,8 +81,8 @@ jobs:
           # Open sync pull requests, oldest first. Only this repository's own branches count, because
           # a fork can use the same branch name.
           open_prs="$(gh pr list --state open --limit 100 \
-            --json number,headRefName,headRefOid,headRepositoryOwner \
-            --jq '[.[] | select(.headRepositoryOwner.login == "StackOneHQ" and (.headRefName | startswith(env.SYNC_PREFIX)))]
+            --json number,headRefName,headRefOid,isCrossRepository \
+            --jq '[.[] | select((.isCrossRepository | not) and (.headRefName | startswith(env.SYNC_PREFIX)))]
              | sort_by(.number) | .[] | "\(.number) \(.headRefName) \(.headRefOid)"')"
           read -r open_pr open_branch open_sha <<<"$(tail -n 1 <<<"$open_prs")"
 
