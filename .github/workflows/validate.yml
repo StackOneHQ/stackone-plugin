@@ -26,6 +26,61 @@ jobs:
           persist-credentials: false
       - run: python3 scripts/check-manifests.py
 
+  # skills/ is written in agent-plugins. A change to it must make it match agent-plugins'
+  # newest release exactly, as the sync pull requests do.
+  skills-source:
+    name: skills/ matches agent-plugins
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    env:
+      SOURCE_REPO: StackOneHQ/agent-plugins
+      SOURCE_DIR: plugins/integrations/stackone/skills
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check whether this change touches skills/
+        id: changed
+        env:
+          BASE_REF: ${{ github.base_ref || 'main' }}
+        run: |
+          base="$(git merge-base "origin/$BASE_REF" HEAD)"
+          if git diff --quiet "$base" HEAD -- skills/; then
+            echo "skills=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "skills=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Find the newest agent-plugins release
+        if: steps.changed.outputs.skills == 'true'
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$(gh release view --repo "$SOURCE_REPO" --json tagName --jq .tagName)"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - if: steps.changed.outputs.skills == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ env.SOURCE_REPO }}
+          ref: ${{ steps.release.outputs.tag }}
+          path: .upstream/agent-plugins
+          sparse-checkout: ${{ env.SOURCE_DIR }}
+          persist-credentials: false
+      - name: Compare skills/ with that release
+        if: steps.changed.outputs.skills == 'true'
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          # Equal tree hashes mean the same files, contents and modes.
+          release_tree="$(git -C .upstream/agent-plugins rev-parse "HEAD:$SOURCE_DIR" 2>/dev/null || true)"
+          if [ -n "$release_tree" ] && [ "$release_tree" = "$(git rev-parse HEAD:skills)" ]; then
+            exit 0
+          fi
+          diff -r ".upstream/agent-plugins/$SOURCE_DIR" skills || true
+          echo "::error::skills/ does not match $SOURCE_DIR in $SOURCE_REPO $TAG. Make skill changes in agent-plugins. The sync workflow copies each release here."
+          exit 1
+
   antigravity:
     name: Google Antigravity (validate and install from source)
     runs-on: ubuntu-latest
@@ -84,10 +139,12 @@ jobs:
           claude plugin install stackone@stackone
           claude plugin details stackone@stackone | tee details.txt
           grep -q "MCP servers (1)" details.txt
-          grep -q "Skills (3)" details.txt
-          grep -q "stackone-actions" details.txt
-          grep -q "stackone-connection" details.txt
-          grep -q "stackone-policies" details.txt
+          # Every folder under skills/ must install as a skill.
+          skills=(skills/*/)
+          grep -q "Skills (${#skills[@]})" details.txt
+          for skill in "${skills[@]}"; do
+            grep -q "$(basename "$skill")" details.txt
+          done
 
   codex:
     name: Codex / ChatGPT (install from source)
