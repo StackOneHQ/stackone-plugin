@@ -12,12 +12,12 @@ name: Sync from agent-plugins
 # - The pull request title is a fix, so release-please releases the synced skills.
 # - A pull request opened with GITHUB_TOKEN starts no pull_request workflows, so the sync starts
 #   validate.yml on the sync branch itself to give the pull request its required checks.
-# - With the devops GitHub App's credentials, the app approves each sync pull request, which
-#   GITHUB_TOKEN may not do. A later run has the app squash-merge it once it is current and the
-#   newest validate.yml run on its exact head commit succeeded, so at most one merge happens per
-#   run. The app merges rather than GITHUB_TOKEN because only then does the merge start
-#   release-please. A failed validate.yml run, or a refused approval or merge, leaves the pull
-#   request open for a person with a warning. Without the credentials, a person merges.
+# - With the devops GitHub App's credentials, the app approves the current sync pull request,
+#   which GITHUB_TOKEN may not do. The run then waits for the newest validate.yml run on that
+#   pull request's exact head commit and, if it succeeded, has the app squash-merge it, so at most
+#   one merge happens per run. The app merges rather than GITHUB_TOKEN because only then does the
+#   merge start release-please. A failed validate.yml run, or a refused approval or merge, leaves
+#   the pull request open for a person with a warning. Without the credentials, a person merges.
 # - GitHub turns off a public repository's schedule after 60 days without activity, so every run
 #   enables this workflow again, which restarts that count.
 on:
@@ -42,6 +42,7 @@ env:
 jobs:
   sync:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - name: Keep the schedule on
         env:
@@ -128,6 +129,34 @@ jobs:
             fi
           }
 
+          # Waits for the newest validate.yml run on commit $2 and, if it succeeded, has the devops app
+          # squash-merge pull request $1. --match-head-commit refuses the merge if the branch moved.
+          merge_when_validated() {
+            local pr="$1" sha="$2" run_id="" attempt result
+            for attempt in $(seq 1 30); do
+              run_id="$(gh run list --workflow validate.yml --commit "$sha" --limit 1 --json databaseId --jq '.[].databaseId')"
+              if [ -n "$run_id" ]; then
+                break
+              fi
+              sleep 10
+            done
+            if [ -z "$run_id" ]; then
+              echo "::warning::No validate.yml run started on #$pr. A later run merges it."
+              return
+            fi
+            gh run watch "$run_id" --interval 30 > /dev/null
+            result="$(gh run view "$run_id" --json conclusion --jq .conclusion)"
+            if [ "$result" != "success" ]; then
+              echo "::warning::validate.yml ended '$result' on #$pr. It stays open for a person."
+              return
+            fi
+            if GH_TOKEN="$APP_TOKEN" gh pr merge "$pr" --squash --match-head-commit "$sha"; then
+              echo "Merged #$pr. The next run deletes its branch."
+            else
+              echo "::warning::The devops app could not merge #$pr. It stays open for a person."
+            fi
+          }
+
           if [ -z "$(git status --porcelain)" ]; then
             echo "main already matches $TAG."
             tidy "" "" "main already matches agent-plugins $TAG."
@@ -143,32 +172,13 @@ jobs:
             && [ "$(git rev-parse "$open_sha^")" = "$main_sha" ]; then
             echo "The open sync pull request already holds $TAG."
             tidy "$open_pr" "$open_branch" "Replaced by #$open_pr."
-            run="$(gh run list --workflow validate.yml --commit "$open_sha" --limit 1 --json status,conclusion \
-              --jq '.[] | "\(.status) \(.conclusion)"')"
-            if [ -z "$run" ]; then
+            if [ "$(gh run list --workflow validate.yml --commit "$open_sha" --json databaseId --jq length)" = 0 ]; then
               gh workflow run validate.yml --ref "$open_branch"
-              exit 0
             fi
-            if [ -z "$APP_TOKEN" ]; then
-              exit 0
+            if [ -n "$APP_TOKEN" ]; then
+              approve "$open_pr"
+              merge_when_validated "$open_pr" "$open_sha"
             fi
-            approve "$open_pr"
-            case "$run" in
-              "completed success")
-                # --match-head-commit refuses the merge if the branch moved after validate.yml ran.
-                if GH_TOKEN="$APP_TOKEN" gh pr merge "$open_pr" --squash --match-head-commit "$open_sha"; then
-                  echo "Merged #$open_pr. The next run deletes its branch."
-                else
-                  echo "::warning::The devops app could not merge #$open_pr. It stays open for a person."
-                fi
-                ;;
-              completed*)
-                echo "::warning::validate.yml ended '$run' on #$open_pr. It stays open for a person."
-                ;;
-              *)
-                echo "validate.yml is still running on #$open_pr. A later run merges it."
-                ;;
-            esac
             exit 0
           fi
 
@@ -195,4 +205,5 @@ jobs:
           tidy "${new_pr##*/}" "$branch" "Replaced by $new_pr."
           if [ -n "$APP_TOKEN" ]; then
             approve "${new_pr##*/}"
+            merge_when_validated "${new_pr##*/}" "$(git rev-parse HEAD)"
           fi
