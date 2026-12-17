@@ -56,7 +56,9 @@ jobs:
         id: release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: echo "tag=$(gh release view --repo "$SOURCE_REPO" --json tagName --jq .tagName)" >> "$GITHUB_OUTPUT"
+        run: |
+          tag="$(gh release view --repo "$SOURCE_REPO" --json tagName --jq .tagName)"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - if: steps.changed.outputs.skills == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -70,10 +72,12 @@ jobs:
         env:
           TAG: ${{ steps.release.outputs.tag }}
         run: |
-          source=".upstream/agent-plugins/$SOURCE_DIR"
-          if [ -d "$source" ] && diff -r "$source" skills; then
+          # Equal tree hashes mean the same files, contents and modes.
+          release_tree="$(git -C .upstream/agent-plugins rev-parse "HEAD:$SOURCE_DIR" 2>/dev/null || true)"
+          if [ -n "$release_tree" ] && [ "$release_tree" = "$(git rev-parse HEAD:skills)" ]; then
             exit 0
           fi
+          diff -r ".upstream/agent-plugins/$SOURCE_DIR" skills || true
           echo "::error::skills/ does not match $SOURCE_DIR in $SOURCE_REPO $TAG. Make skill changes in agent-plugins. The sync workflow copies each release here."
           exit 1
 
