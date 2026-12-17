@@ -12,6 +12,12 @@ name: Sync from agent-plugins
 # - The pull request title is a fix, so release-please releases the synced skills.
 # - A pull request opened with GITHUB_TOKEN starts no pull_request workflows, so the sync starts
 #   validate.yml on the sync branch itself to give the pull request its required checks.
+# - With the devops GitHub App's credentials, the app approves each sync pull request, which
+#   GITHUB_TOKEN may not do. A later run has the app squash-merge it once it is current and the
+#   newest validate.yml run on its exact head commit succeeded, so at most one merge happens per
+#   run. The app merges rather than GITHUB_TOKEN because only then does the merge start
+#   release-please. A failed validate.yml run, or a refused approval or merge, leaves the pull
+#   request open for a person with a warning. Without the credentials, a person merges.
 # - GitHub turns off a public repository's schedule after 60 days without activity, so every run
 #   enables this workflow again, which restarts that count.
 on:
@@ -51,6 +57,16 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "version=${tag##*-v}" >> "$GITHUB_OUTPUT"
 
+      - name: Mint a devops app token for approving and merging
+        if: vars.DEVOPS_APP_ID != ''
+        id: app-token
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          client-id: ${{ vars.DEVOPS_APP_ID }}
+          private-key: ${{ secrets.DEVOPS_APP_PRIVATE_KEY }}
+          owner: StackOneHQ
+          repositories: stackone-plugin
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ env.SOURCE_REPO }}
@@ -67,6 +83,7 @@ jobs:
         working-directory: copy
         env:
           GH_TOKEN: ${{ github.token }}
+          APP_TOKEN: ${{ steps.app-token.outputs.token }}
           TAG: ${{ steps.release.outputs.tag }}
           VERSION: ${{ steps.release.outputs.version }}
         run: |
@@ -101,6 +118,16 @@ jobs:
             done
           }
 
+          # Approves pull request $1 as the devops app unless it is already approved.
+          approve() {
+            if [ "$(gh pr view "$1" --json reviewDecision --jq .reviewDecision)" = "APPROVED" ]; then
+              return
+            fi
+            if ! GH_TOKEN="$APP_TOKEN" gh pr review "$1" --approve --body "Approved by the sync-from-agent-plugins workflow."; then
+              echo "::warning::The devops app could not approve #$1. It needs a person's review."
+            fi
+          }
+
           if [ -z "$(git status --porcelain)" ]; then
             echo "main already matches $TAG."
             tidy "" "" "main already matches agent-plugins $TAG."
@@ -115,17 +142,44 @@ jobs:
             && [ "$(git rev-parse "$open_sha^{tree}")" = "$tree" ] \
             && [ "$(git rev-parse "$open_sha^")" = "$main_sha" ]; then
             echo "The open sync pull request already holds $TAG."
-            if [ "$(gh run list --workflow validate.yml --commit "$open_sha" --json databaseId --jq length)" = 0 ]; then
-              gh workflow run validate.yml --ref "$open_branch"
-            fi
             tidy "$open_pr" "$open_branch" "Replaced by #$open_pr."
+            run="$(gh run list --workflow validate.yml --commit "$open_sha" --limit 1 --json status,conclusion \
+              --jq '.[] | "\(.status) \(.conclusion)"')"
+            if [ -z "$run" ]; then
+              gh workflow run validate.yml --ref "$open_branch"
+              exit 0
+            fi
+            if [ -z "$APP_TOKEN" ]; then
+              exit 0
+            fi
+            approve "$open_pr"
+            case "$run" in
+              "completed success")
+                # --match-head-commit refuses the merge if the branch moved after validate.yml ran.
+                if GH_TOKEN="$APP_TOKEN" gh pr merge "$open_pr" --squash --match-head-commit "$open_sha"; then
+                  echo "Merged #$open_pr. The next run deletes its branch."
+                else
+                  echo "::warning::The devops app could not merge #$open_pr. It stays open for a person."
+                fi
+                ;;
+              completed*)
+                echo "::warning::validate.yml ended '$run' on #$open_pr. It stays open for a person."
+                ;;
+              *)
+                echo "validate.yml is still running on #$open_pr. A later run merges it."
+                ;;
+            esac
             exit 0
           fi
 
           title="fix: sync skills from agent-plugins v$VERSION"
+          footer="Opened by the sync-from-agent-plugins workflow. A newer release replaces this pull request."
+          if [ -n "$APP_TOKEN" ]; then
+            footer="$footer It merges itself once validate.yml passes."
+          fi
           body="$(printf '%s\n\n%s\n' \
             "Copies \`$SOURCE_DIR\` from [$SOURCE_REPO at $TAG](https://github.com/$SOURCE_REPO/tree/$TAG/$SOURCE_DIR). Make skill changes there, not here." \
-            "Opened by the sync-from-agent-plugins workflow. A newer release replaces this pull request.")"
+            "$footer")"
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -139,3 +193,6 @@ jobs:
           fi
           gh workflow run validate.yml --ref "$branch"
           tidy "${new_pr##*/}" "$branch" "Replaced by $new_pr."
+          if [ -n "$APP_TOKEN" ]; then
+            approve "${new_pr##*/}"
+          fi
