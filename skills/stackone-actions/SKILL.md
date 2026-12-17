@@ -13,3 +13,5 @@ For a task in a connected app:
 2. Build the request from the selected action’s `example_request` and `input_schema`. Keep the returned `action_id` and `session_id`, fill the required fields with real values, and pass the selected `stackone_account_id` when needed. Resolve a record by searching or listing it if the user supplied a name. Ask when multiple records match.
 3. For a lookup, call `stackone_execute_action` and summarize the requested results. Honor filters, ordering, and limits supported by the action. If you cannot establish which records are most recent, say so. For a change, show the account, target and proposed values. Execute only after the user approves that specific change. A request for a draft ends at the preview.
 4. Report what the tool confirmed, with the record link or ID when available. If a write times out, check the target before retrying to avoid applying the change twice.
+
+Test line: a hand edit that the skills check should reject.
