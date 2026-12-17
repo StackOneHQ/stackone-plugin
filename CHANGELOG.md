@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.3.0](https://github.com/StackOneHQ/stackone-plugin/compare/stackone-plugin-v1.2.0...stackone-plugin-v1.3.0) (2026-12-17)
+
+
+### Features
+
+* **ENG-4509:** stackone-policies skill drops tool-argument text ([#23](https://github.com/StackOneHQ/stackone-plugin/issues/23)) ([808a97b](https://github.com/StackOneHQ/stackone-plugin/commit/808a97b7d6523e037cdfc6a2b4526b77617597be))
+* **ENG-4509:** stackone-policies skill reads a unified log's field paths with log_type ([#21](https://github.com/StackOneHQ/stackone-plugin/issues/21)) ([9a1d31d](https://github.com/StackOneHQ/stackone-plugin/commit/9a1d31d139da76f4f2f231e59925d9828d6ac4c5))
+* **ENG-4509:** stackone-policies skill teaches effect rules, approval rules and the old Policy chat's authoring rules ([#18](https://github.com/StackOneHQ/stackone-plugin/issues/18)) ([684beda](https://github.com/StackOneHQ/stackone-plugin/commit/684beda5b488061dff50e102027266271edcb756))
+
 ## [1.2.0](https://github.com/StackOneHQ/stackone-plugin/compare/stackone-plugin-v1.1.0...stackone-plugin-v1.2.0) (2026-12-09)
 
 
